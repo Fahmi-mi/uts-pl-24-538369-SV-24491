@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GadgetController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\PriceAlertController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -18,5 +19,8 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::get('/gadgets/{id}/price-histories', [GadgetController::class, 'priceHistories']);
+    Route::get('/gadgets/{id}/price-alerts', [PriceAlertController::class, 'index']);
+    Route::post('/gadgets/{id}/price-alerts', [PriceAlertController::class, 'store']);
+    Route::delete('/gadgets/{id}/price-alerts/{alertId}', [PriceAlertController::class, 'destroy']);
     Route::apiResource('gadgets', GadgetController::class);
 });

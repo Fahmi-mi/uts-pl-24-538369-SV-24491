@@ -42,4 +42,9 @@ class Gadget extends Model
     {
         return $this->hasMany(PriceHistory::class)->orderByDesc('recorded_at');
     }
+
+    public function priceAlerts(): HasMany
+    {
+        return $this->hasMany(PriceAlert::class)->orderByDesc('threshold_price');
+    }
 }

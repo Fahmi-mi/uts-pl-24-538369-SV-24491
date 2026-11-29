@@ -121,12 +121,102 @@
           </table>
         </div>
       </div>
+
+      <div class="card history-card">
+        <div class="alerts-header">
+          <div>
+            <h2 class="section-title">Pengingat Harga (Price Alerts)</h2>
+            <p class="section-desc">
+              Simpan maksimal 3 batas harga target tambahan di bawah harga terkini ({{ priceAlerts.length }}/3 terpasang)
+            </p>
+          </div>
+        </div>
+
+        <form class="alert-form" @submit.prevent="submitAlert">
+          <div class="alert-form-grid">
+            <div class="form-group">
+              <label for="threshold_price" class="form-label">Batas Harga Alert (Rp)</label>
+              <input
+                id="threshold_price"
+                v-model="alertForm.threshold_price"
+                type="number"
+                min="1"
+                required
+                class="form-input"
+                placeholder="Contoh: 4000000"
+              />
+            </div>
+            <div class="form-group">
+              <label for="alert_note" class="form-label">Catatan (Opsional)</label>
+              <input
+                id="alert_note"
+                v-model="alertForm.note"
+                type="text"
+                maxlength="255"
+                class="form-input"
+                placeholder="Contoh: Promo tanggal kembar"
+              />
+            </div>
+            <div class="alert-form-submit">
+              <button type="submit" class="btn btn-primary" :disabled="isSubmittingAlert">
+                {{ isSubmittingAlert ? 'Menyimpan...' : 'Tambah Alert' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="alertErrorMessage" class="alert-danger alert-inline-error">
+            {{ alertErrorMessage }}
+          </div>
+        </form>
+
+        <div v-if="isAlertsLoading" class="empty-state">
+          Memuat daftar pengingat harga...
+        </div>
+
+        <div v-else-if="priceAlerts.length === 0" class="empty-state">
+          Belum ada pengingat harga untuk gadget ini
+        </div>
+
+        <div v-else class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Batas Harga</th>
+                <th>Catatan</th>
+                <th>Status</th>
+                <th class="col-action">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="alert in priceAlerts" :key="alert.id">
+                <td class="font-medium">{{ formatRupiah(alert.threshold_price) }}</td>
+                <td class="text-muted">{{ alert.note || '-' }}</td>
+                <td>
+                  <span :class="['badge', alert.is_triggered ? 'badge-target-reached' : 'badge-neutral']">
+                    {{ alert.is_triggered ? 'Harga tercapai' : 'Menunggu turun' }}
+                  </span>
+                </td>
+                <td class="col-action">
+                  <button
+                    type="button"
+                    class="btn btn-danger-outline btn-xs"
+                    :disabled="deletingAlertId === alert.id"
+                    @click="removeAlert(alert.id)"
+                  >
+                    {{ deletingAlertId === alert.id ? 'Menghapus...' : 'Hapus' }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import http from '../api/http'
 import { formatRupiah, formatDate } from '../utils/format'
@@ -135,9 +225,19 @@ const route = useRoute()
 
 const gadget = ref(null)
 const priceHistories = ref([])
+const priceAlerts = ref([])
 const isLoading = ref(true)
 const isHistoriesLoading = ref(true)
+const isAlertsLoading = ref(true)
+const isSubmittingAlert = ref(false)
+const deletingAlertId = ref(null)
 const errorMessage = ref('')
+const alertErrorMessage = ref('')
+
+const alertForm = reactive({
+  threshold_price: '',
+  note: '',
+})
 
 const formatCategory = (category) => {
   const map = {
@@ -195,9 +295,60 @@ const fetchHistories = async () => {
   }
 }
 
+const fetchAlerts = async () => {
+  isAlertsLoading.value = true
+  try {
+    const response = await http.get(`/gadgets/${route.params.id}/price-alerts`)
+    priceAlerts.value = response.data?.data || []
+  } catch {
+    priceAlerts.value = []
+  } finally {
+    isAlertsLoading.value = false
+  }
+}
+
+const submitAlert = async () => {
+  alertErrorMessage.value = ''
+  isSubmittingAlert.value = true
+  try {
+    await http.post(`/gadgets/${route.params.id}/price-alerts`, {
+      threshold_price: Number(alertForm.threshold_price),
+      note: alertForm.note.trim() || null,
+    })
+    alertForm.threshold_price = ''
+    alertForm.note = ''
+    await fetchAlerts()
+  } catch (error) {
+    const errors = error.response?.data?.errors
+    alertErrorMessage.value =
+      errors?.threshold_price?.[0] ||
+      errors?.gadget?.[0] ||
+      errors?.note?.[0] ||
+      error.response?.data?.message ||
+      'Gagal menambahkan pengingat harga'
+  } finally {
+    isSubmittingAlert.value = false
+  }
+}
+
+const removeAlert = async (alertId) => {
+  alertErrorMessage.value = ''
+  deletingAlertId.value = alertId
+  try {
+    await http.delete(`/gadgets/${route.params.id}/price-alerts/${alertId}`)
+    await fetchAlerts()
+  } catch (error) {
+    alertErrorMessage.value =
+      error.response?.data?.message || 'Gagal menghapus pengingat harga'
+  } finally {
+    deletingAlertId.value = null
+  }
+}
+
 onMounted(() => {
   fetchGadget()
   fetchHistories()
+  fetchAlerts()
 })
 </script>
 
@@ -466,5 +617,36 @@ onMounted(() => {
 
 .text-sm {
   font-size: 12px;
+}
+
+.alert-form {
+  padding: 0 20px 16px;
+}
+
+.alert-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.alert-form-grid .form-group {
+  margin-bottom: 0;
+}
+
+.alert-inline-error {
+  margin-top: 12px;
+  margin-bottom: 0;
+}
+
+.col-action {
+  width: 110px;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .alert-form-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

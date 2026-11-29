@@ -1,0 +1,221 @@
+openapi: 3.0.3
+info:
+  title: WishRadar Price Alerts API
+  version: 1.0.0
+  description: Kontrak API untuk fitur Pengingat Harga Bertingkat (Price Alerts) per gadget pada WishRadar.
+
+servers:
+  - url: /api
+    description: Base path API backend
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  schemas:
+    PriceAlert:
+      type: object
+      required:
+        - id
+        - gadget_id
+        - threshold_price
+        - note
+        - is_triggered
+        - created_at
+      properties:
+        id:
+          type: integer
+          example: 1
+        gadget_id:
+          type: integer
+          example: 1
+        threshold_price:
+          type: integer
+          minimum: 1
+          example: 4000000
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Incar promo tanggal kembar
+        is_triggered:
+          type: boolean
+          description: Bernilai true jika current_price gadget saat ini <= threshold_price
+          example: false
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-11-29T11:00:00.000000Z"
+
+    StorePriceAlertRequest:
+      type: object
+      required:
+        - threshold_price
+      properties:
+        threshold_price:
+          type: integer
+          minimum: 1
+          example: 4000000
+        note:
+          type: string
+          nullable: true
+          maxLength: 255
+          example: Incar promo tanggal kembar
+
+    ErrorMessageResponse:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+
+    ValidationErrorResponse:
+      type: object
+      required:
+        - message
+        - errors
+      properties:
+        message:
+          type: string
+          example: Maksimal 3 alert harga untuk setiap gadget
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            threshold_price:
+              - Harga alert harus lebih rendah dari harga terkini gadget
+
+security:
+  - bearerAuth: []
+
+paths:
+  /gadgets/{id}/price-alerts:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID gadget milik pengguna yang sedang login
+
+    get:
+      summary: Ambil daftar alert harga milik sebuah gadget
+      responses:
+        "200":
+          description: Daftar alert berhasil diambil (diurutkan dari threshold_price tertinggi)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PriceAlert"
+        "401":
+          description: Tidak terautentikasi (token Sanctum tidak valid atau tidak ada)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessageResponse"
+        "404":
+          description: Gadget tidak ditemukan atau bukan milik pengguna yang login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessageResponse"
+
+    post:
+      summary: Tambahkan alert harga baru untuk gadget berstatus wishlist
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StorePriceAlertRequest"
+      responses:
+        "201":
+          description: Alert harga berhasil dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                  - data
+                properties:
+                  message:
+                    type: string
+                    example: Alert harga berhasil ditambahkan
+                  data:
+                    $ref: "#/components/schemas/PriceAlert"
+        "401":
+          description: Tidak terautentikasi (token Sanctum tidak valid atau tidak ada)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessageResponse"
+        "404":
+          description: Gadget tidak ditemukan atau bukan milik pengguna yang login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessageResponse"
+        "422":
+          description: Validasi atau aturan bisnis ditolak (maksimal 3 alert, status bukan wishlist, threshold >= current_price, atau duplikat)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationErrorResponse"
+
+  /gadgets/{id}/price-alerts/{alertId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID gadget milik pengguna yang sedang login
+      - name: alertId
+        in: path
+        required: true
+        schema:
+          type: integer
+        description: ID alert harga yang akan dihapus
+
+    delete:
+      summary: Hapus alert harga milik gadget tertentu
+      responses:
+        "200":
+          description: Alert harga berhasil dihapus
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - message
+                properties:
+                  message:
+                    type: string
+                    example: Alert harga berhasil dihapus
+        "401":
+          description: Tidak terautentikasi (token Sanctum tidak valid atau tidak ada)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessageResponse"
+        "404":
+          description: Gadget atau alert tidak ditemukan, atau bukan milik pengguna yang login
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessageResponse"
